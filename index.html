@@ -1,4 +1,5 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>落日哨站 · DUSKLINE</title><style>*{box-sizing:border-box}body{margin:0;background:#1b292f;color:white;font:bold 16px Arial,'Microsoft YaHei',sans-serif;overflow:hidden;user-select:none}canvas{display:block}main,section{position:fixed;inset:0}main{background:linear-gradient(90deg,#08171ff0,transparent 78%),linear-gradient(0deg,#07141bc9,transparent 25%);padding:6vh 7vw;display:flex;flex-direction:column;justify-content:space-between}header,small{letter-spacing:4px}b,small,#notice{color:#ffbe43}b{font:bold italic 25px monospace}h1{font-size:clamp(48px,8vw,128px);margin:10px 0;font-style:italic;letter-spacing:-.04em}p,footer{font-weight:400;color:#ebedeb;line-height:2}button{border:0;background:#ffb735;color:#161d22;cursor:pointer;font:bold 21px Arial;padding:18px 50px;margin-top:3vh;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%)}button:hover{background:#ffe098}footer{font-size:14px;border-top:1px solid #ffffff45;padding-top:16px}section{pointer-events:none;text-shadow:0 2px 4px #000}section>*{position:absolute}#map,#stats{top:4vh;right:3vw}#map{border:2px solid #fff9;border-radius:50%}#stats{right:auto;left:3vw;background:#101820aa;padding:12px;border-left:4px solid orange}#health,#ammo{bottom:6vh;font-size:24px}#health{left:4vw;border-bottom:7px solid #81ffcf}#ammo{right:4vw}#cross,#notice{top:50%;left:50%;transform:translate(-50%,-50%);font:26px monospace}#notice{top:67%;font:bold 18px Arial}[hidden]{display:none}
+#mode{position:absolute;right:max(4vw,env(safe-area-inset-right));top:max(3vh,env(safe-area-inset-top));margin:0;clip-path:none;background:#102432cb;color:white;border:1px solid #fff6;border-radius:22px;font-size:13px;padding:12px 15px;z-index:1}
 html,body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .mobile{--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--t:max(10px,env(safe-area-inset-top));--b:max(12px,env(safe-area-inset-bottom));--key:clamp(46px,13vmin,64px);--radar:clamp(72px,24vmin,130px)}
 .mobile main{padding:max(4vh,var(--t)) max(6vw,var(--r)) max(4vh,var(--b)) max(6vw,var(--l))}
@@ -98,8 +99,17 @@ let active=false,paused=false,time,hp,energy,recharge,cool,jump,v,fire,zoom,stin
 function reset(){p.set(0,1.65,27);cam.rotation.set(0,0,0,'YXZ');time=recharge=cool=jump=v=sting=hit=0;hp=100;energy=24;radius=38;zone.scale.set(radius,1,radius);for(const b of bolts)scene.remove(b);bolts.length=0;drones.forEach((d,i)=>{d.obj.position.set(d.x,1.7,d.z);d.obj.visible=true;d.hp=3;d.timer=2+i*.42;d.obj.lookAt(p)})}
 function tone(f){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain();o.connect(g).connect(audio.destination);o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(f*.25,audio.currentTime+.12);g.gain.value=.07;g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.start();o.stop(audio.currentTime+.15)}
 const pad=$('touch'),stick=$('stick'),fingers=new Map(),axis=new T.Vector2();
-const mobile=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
-if(mobile){document.body.classList.add('mobile');document.querySelector('footer').textContent='左侧摇杆移动，推到底冲刺　·　右侧滑动转向　·　按住开火可拖动瞄准　·　推荐横屏'}
+const mode=document.createElement('button'),footer=document.querySelector('footer'),desktopTips=footer.textContent;
+mode.id='mode';document.querySelector('header').append(mode);
+let mobile=false;
+function setMode(touch){
+ mobile=touch;document.body.classList.toggle('mobile',touch);
+ mode.textContent=touch?'切换到键鼠':'切换到触屏';
+ footer.textContent=touch?'左侧摇杆移动，推到底冲刺　·　右侧滑动转向　·　按住开火可拖动瞄准　·　推荐横屏':desktopTips;
+}
+setMode(new URLSearchParams(location.search).get('touch')==='1'||matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0);
+mode.onclick=()=>setMode(!mobile);
+$('go').onpointerdown=e=>{if(e.pointerType==='touch')setMode(true)};
 function clearPad(){
  fingers.clear();axis.set(0,0);stick.firstChild.style.transform='';
  pad.querySelectorAll('.down').forEach(b=>b.classList.remove('down'));
@@ -144,7 +154,7 @@ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)stop('游戏暂停',true)});
 window.addEventListener('orientationchange',clearPad);
 function stop(text,resume=false){active=false;paused=resume;clearPad();pad.hidden=true;for(const k in keys)keys[k]=false;$('menu').hidden=false;$('hud').hidden=true;$('title').textContent=text;$('desc').textContent=`已击落 ${drones.filter(d=>!d.hp).length} / 8　·　生存 ${Math.floor(time)} 秒`;$('go').textContent=resume?'继续游戏  ▶':'再来一局  ▶';if(document.pointerLockElement)document.exitPointerLock()}
-$('go').onclick=e=>{if(!paused)reset();active=true;paused=false;$('menu').hidden=true;$('hud').hidden=false;pad.hidden=!(mobile&&e.pointerType!=='mouse');document.body.classList.toggle('playingTouch',!pad.hidden);try{if(pad.hidden)renderer.domElement.requestPointerLock()?.catch(()=>{});audio??=new AudioContext();audio.resume()}catch{}};
+$('go').onclick=()=>{if(!paused)reset();active=true;paused=false;$('menu').hidden=true;$('hud').hidden=false;pad.hidden=!mobile;document.body.classList.toggle('playingTouch',mobile);try{if(pad.hidden)renderer.domElement.requestPointerLock()?.catch(()=>{});audio??=new AudioContext();audio.resume()}catch{}};
 document.onpointerlockchange=()=>{if(active&&!document.pointerLockElement)stop('游戏暂停',true)};onblur=()=>{if(active)stop('游戏暂停',true)};
 onkeydown=e=>{if(!active)return;keys[e.code]=true;if(e.code==='Escape')stop('游戏暂停',true);if(e.code==='Space'&&!jump)v=6;if(e.code==='KeyR'&&!recharge&&energy<24)recharge=1.2};onkeyup=e=>keys[e.code]=false;
 onmousemove=e=>{if(!active||!pad.hidden)return;const s=zoom?.0011:.0024;cam.rotation.y-=e.movementX*s;cam.rotation.x=T.MathUtils.clamp(cam.rotation.x-e.movementY*s,-1.48,1.48)};
